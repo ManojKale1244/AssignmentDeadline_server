@@ -55,7 +55,9 @@ const notifyStudents = async ({
         await Notification.insertMany(notifications, { ordered: false })
 
         // Also dispatch browser push notifications to subscribed students
-        if (isPushReady()) {
+        if (!isPushReady()) {
+            console.warn('⚠️ Push notifications skipped: VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY not configured on server')
+        } else {
             const portalUrl = (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim()
             const pushPayload = {
                 title,
@@ -65,7 +67,12 @@ const notifyStudents = async ({
             const pushPromises = []
             for (const student of students) {
                 for (const sub of student.pushSubscriptions || []) {
-                    pushPromises.push(sendPush(sub, pushPayload).catch(() => null))
+                    pushPromises.push(
+                        sendPush(sub, pushPayload).catch((err) => {
+                            console.error(`❌ Push failed for student ${student._id}:`, err.statusCode || err.message)
+                            return null
+                        })
+                    )
                 }
             }
             if (pushPromises.length > 0) {
