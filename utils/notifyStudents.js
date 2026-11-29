@@ -1,5 +1,6 @@
 const User = require('../models/User')
 const Notification = require('../models/Notification')
+const { sendPush, isPushReady } = require('./push')
 
 /**
  * Create in-app notifications for all students in a given class+division.
@@ -36,7 +37,7 @@ const notifyStudents = async ({
             studentQuery.division = { $in: divisions }
         }
 
-        const students = await User.find(studentQuery).select('_id')
+        const students = await User.find(studentQuery).select('_id pushSubscriptions')
 
         if (students.length === 0) return
 
@@ -52,6 +53,25 @@ const notifyStudents = async ({
         }))
 
         await Notification.insertMany(notifications, { ordered: false })
+
+        // Also dispatch browser push notifications to subscribed students
+        if (isPushReady()) {
+            const portalUrl = (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim()
+            const pushPayload = {
+                title,
+                body: message,
+                url: portalUrl,
+            }
+            const pushPromises = []
+            for (const student of students) {
+                for (const sub of student.pushSubscriptions || []) {
+                    pushPromises.push(sendPush(sub, pushPayload).catch(() => null))
+                }
+            }
+            if (pushPromises.length > 0) {
+                await Promise.all(pushPromises)
+            }
+        }
     } catch (error) {
         // Log but don't throw — notifications should not break the main flow
         console.error('Failed to create student notifications:', error.message)

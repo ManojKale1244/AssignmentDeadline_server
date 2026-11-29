@@ -1,5 +1,6 @@
 const express = require('express')
 const auth = require('../middleware/auth')
+const requireRole = require('../middleware/requireRole')
 const { createDepartment, listDepartments } = require('../controllers/departmentController')
 
 const router = express.Router()
@@ -8,6 +9,6 @@ const router = express.Router()
 router.get('/public', listDepartments)
 
 router.get('/', auth, listDepartments)
-router.post('/', auth, createDepartment)
+router.post('/', auth, requireRole('admin'), createDepartment)
 
 module.exports = router

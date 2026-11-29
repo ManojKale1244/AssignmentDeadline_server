@@ -10,11 +10,19 @@ const { logActivity } = require('../utils/activityLog')
 const { DEFAULT_SUBJECTS } = require('../utils/subjectDefaults')
 const { sendEmail, buildWelcomeEmail } = require('../utils/email')
 
-const checkAdmin = (req, res, next) => {
-    if (req.user.role !== 'admin') {
-        return res.status(403).json({ message: 'Admin access required' })
+const checkAdmin = async (req, res, next) => {
+    try {
+        if (req.user?.role !== 'admin') {
+            return res.status(403).json({ message: 'Admin access required' })
+        }
+        const adminUser = await User.findById(req.user.id).select('role isActive').lean()
+        if (!adminUser || !adminUser.isActive || adminUser.role !== 'admin') {
+            return res.status(403).json({ message: 'Admin access required' })
+        }
+        next()
+    } catch (error) {
+        next(error)
     }
-    next()
 }
 
 const createDepartment = async (req, res, next) => {

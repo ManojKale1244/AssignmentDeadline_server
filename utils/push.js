@@ -6,7 +6,7 @@ const configurePush = () => {
 
     if (publicKey && privateKey) {
         webpush.setVapidDetails(
-            process.env.BASE_URL || 'http://localhost:5000',
+            process.env.BASE_URL || 'mailto:edutrack.connect@gmail.com',
             publicKey,
             privateKey
         )

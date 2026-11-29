@@ -189,69 +189,6 @@ const verifyRegistrationOtp = async (req, res, next) => {
     }
 }
 
-const register = async (req, res, next) => {
-    try {
-        const { name, email, password, role, class: userClass, division, department } = req.body
-
-        if (!name || !email || !password) {
-            return res.status(400).json({ message: 'Name, email, and password required' })
-        }
-
-        if (password.length < 6) {
-            return res.status(400).json({ message: 'Password must be at least 6 characters' })
-        }
-
-        // Only allow SVERI COEP student email IDs for student registration
-        const effectiveRole = role || 'student'
-        if (effectiveRole === 'student' && !email.endsWith('@coep.sveri.ac.in')) {
-            return res.status(400).json({ message: 'Only SVERI COEP student email IDs are allowed.' })
-        }
-
-        const existing = await User.findOne({ email })
-        if (existing) {
-            return res.status(409).json({ message: 'Email already registered' })
-        }
-
-        const hashed = await bcrypt.hash(password, 10)
-        const user = await User.create({
-            name,
-            email,
-            password: hashed,
-            role: role || 'student',
-            class: userClass,
-            division,
-            department: department || '',
-        })
-
-        await logActivity(user._id, 'register', 'User', user._id)
-
-        const token = generateToken(user)
-
-        // Send welcome email asynchronously (non-blocking)
-        const portalUrl = process.env.CLIENT_URL?.split(',')[0] || 'http://localhost:5173'
-        const welcomeEmail = buildWelcomeEmail({
-            userName: user.name,
-            userEmail: user.email,
-            role: user.role,
-            portalUrl,
-        })
-        sendEmail({
-            to: user.email,
-            subject: welcomeEmail.subject,
-            html: welcomeEmail.html,
-            text: welcomeEmail.text,
-        }).then(() => {
-            console.log(`✅ Welcome email sent to ${user.email}`)
-        }).catch((err) => {
-            console.error(`❌ Failed to send welcome email to ${user.email}:`, err.message)
-        })
-
-        res.status(201).json({ token, user: toUserResponse(user) })
-    } catch (error) {
-        next(error)
-    }
-}
-
 const login = async (req, res, next) => {
     try {
         const { email, password } = req.body
@@ -346,7 +283,6 @@ const uploadProfilePhoto = async (req, res, next) => {
 }
 
 module.exports = {
-    register,
     sendRegistrationOtp,
     verifyRegistrationOtp,
     login,

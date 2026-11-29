@@ -1,6 +1,7 @@
 const express = require('express')
 const multer = require('multer')
 const auth = require('../middleware/auth')
+const requireRole = require('../middleware/requireRole')
 const {
     createAssignment,
     listAssignments,
@@ -33,8 +34,8 @@ const upload = multer({
 
 router.get('/', auth, listAssignments)
 router.get('/:id', auth, getAssignment)
-router.post('/', auth, upload.single('file'), createAssignment)
-router.put('/:id', auth, upload.single('file'), updateAssignment)
-router.delete('/:id', auth, deleteAssignment)
+router.post('/', auth, requireRole('teacher', 'admin'), upload.single('file'), createAssignment)
+router.put('/:id', auth, requireRole('teacher', 'admin'), upload.single('file'), updateAssignment)
+router.delete('/:id', auth, requireRole('teacher', 'admin'), deleteAssignment)
 
 module.exports = router
