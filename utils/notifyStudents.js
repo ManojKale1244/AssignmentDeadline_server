@@ -37,7 +37,7 @@ const notifyStudents = async ({
             studentQuery.division = { $in: divisions }
         }
 
-        const students = await User.find(studentQuery).select('_id pushSubscriptions')
+        const students = await User.find(studentQuery).select('_id pushSubscriptions').lean()
 
         if (students.length === 0) return
 
@@ -68,13 +68,22 @@ const notifyStudents = async ({
             for (const student of students) {
                 for (const sub of student.pushSubscriptions || []) {
                     pushPromises.push(
-                        sendPush(sub, pushPayload).catch((err) => {
-                            console.error(`❌ Push failed for student ${student._id}:`, err.statusCode || err.message)
+                        sendPush(sub, pushPayload).catch(async (err) => {
+                            const status = err.statusCode || err.message
+                            console.error(`❌ Push failed for student ${student._id}:`, status, err.body || '')
+                            // Remove expired/unregistered subscriptions
+                            if (err.statusCode === 404 || err.statusCode === 410) {
+                                await User.updateOne(
+                                    { _id: student._id },
+                                    { $pull: { pushSubscriptions: { endpoint: sub.endpoint } } }
+                                ).catch(() => null)
+                            }
                             return null
                         })
                     )
                 }
             }
+            console.log(`🔔 Push dispatch: ${pushPromises.length} subscription(s) across ${students.length} student(s)`)
             if (pushPromises.length > 0) {
                 await Promise.all(pushPromises)
             }

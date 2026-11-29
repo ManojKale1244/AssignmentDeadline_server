@@ -1,15 +1,16 @@
 const webpush = require('web-push')
 
 const configurePush = () => {
-    const publicKey = process.env.VAPID_PUBLIC_KEY
-    const privateKey = process.env.VAPID_PRIVATE_KEY
+    const publicKey = (process.env.VAPID_PUBLIC_KEY || '').trim()
+    const privateKey = (process.env.VAPID_PRIVATE_KEY || '').trim()
+    const rawSubject = (process.env.BASE_URL || '').trim()
+    const subject =
+        rawSubject.startsWith('https://') || rawSubject.startsWith('mailto:')
+            ? rawSubject
+            : 'mailto:edutrack.connect@gmail.com'
 
     if (publicKey && privateKey) {
-        webpush.setVapidDetails(
-            process.env.BASE_URL || 'mailto:edutrack.connect@gmail.com',
-            publicKey,
-            privateKey
-        )
+        webpush.setVapidDetails(subject, publicKey, privateKey)
         return true
     }
 
