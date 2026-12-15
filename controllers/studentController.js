@@ -12,6 +12,24 @@ const checkStudent = (req, res, next) => {
     next()
 }
 
+const buildSemesterFilter = (semester) => {
+    const sem = semester || 'Semester-I'
+    return sem === 'Semester-I'
+        ? { $or: [{ semester: 'Semester-I' }, { semester: { $exists: false } }, { semester: null }, { semester: '' }] }
+        : { semester: sem }
+}
+
+const getStudentSemesterSubjectIds = async (user) => {
+    const subjects = await Subject.find({
+        class: user.class,
+        division: user.division,
+        ...buildSemesterFilter(user.semester),
+    })
+        .select('_id')
+        .lean()
+    return subjects.map((s) => s._id)
+}
+
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
 
 const getStudentDashboard = async (req, res, next) => {
@@ -24,15 +42,17 @@ const getStudentDashboard = async (req, res, next) => {
         tomorrow.setDate(tomorrow.getDate() + 1)
 
         const classFilter = { class: user.class, division: user.division }
+        const semesterSubjectIds = await getStudentSemesterSubjectIds(user)
+        const semesterScope = { ...classFilter, subjectId: { $in: semesterSubjectIds } }
 
         const [upcomingDeadlines, todayWork, totalAssignments, totalMaterials] = await Promise.all([
-            Assignment.find({ ...classFilter, deadline: { $gte: today } })
+            Assignment.find({ ...semesterScope, deadline: { $gte: today } })
                 .populate('subjectId', 'name code')
                 .sort({ deadline: 1 })
                 .limit(10),
-            Assignment.countDocuments({ ...classFilter, deadline: { $gte: today, $lt: tomorrow } }),
-            Assignment.countDocuments(classFilter),
-            Material.countDocuments(classFilter),
+            Assignment.countDocuments({ ...semesterScope, deadline: { $gte: today, $lt: tomorrow } }),
+            Assignment.countDocuments(semesterScope),
+            Material.countDocuments(semesterScope),
         ])
 
         res.json({
@@ -51,12 +71,16 @@ const getStudentDashboard = async (req, res, next) => {
 
 // ─── SUBJECTS ─────────────────────────────────────────────────────────────────
 
-// Returns subjects for the student's own class+division
+// Returns subjects for the student's own class+division+semester
 const getStudentSubjects = async (req, res, next) => {
     try {
         const user = req.fullUser
 
-        const subjects = await Subject.find({ class: user.class, division: user.division })
+        const subjects = await Subject.find({
+            class: user.class,
+            division: user.division,
+            ...buildSemesterFilter(user.semester),
+        })
             .populate('teacherId', 'name')
             .sort({ name: 1 })
 
@@ -74,9 +98,11 @@ const getSubjectMaterials = async (req, res, next) => {
         const subject = await Subject.findById(req.params.id)
         if (!subject) return res.status(404).json({ message: 'Subject not found' })
 
-        // Enforce: student can only access their own class+division subjects
-        if (subject.class !== user.class || subject.division !== user.division) {
-            return res.status(403).json({ message: 'Access denied: subject not in your class/division' })
+        // Enforce: student can only access their own class+division+semester subjects
+        const userSemester = user.semester || 'Semester-I'
+        const subjectSemester = subject.semester || 'Semester-I'
+        if (subject.class !== user.class || subject.division !== user.division || subjectSemester !== userSemester) {
+            return res.status(403).json({ message: 'Access denied: subject not in your class/division/semester' })
         }
 
         const { category } = req.query
@@ -100,8 +126,17 @@ const getStudentAssignments = async (req, res, next) => {
         const user = req.fullUser
 
         const { subjectId } = req.query
-        const filter = { class: user.class, division: user.division }
-        if (subjectId) filter.subjectId = subjectId
+        const semesterSubjectIds = await getStudentSemesterSubjectIds(user)
+        const filter = {
+            class: user.class,
+            division: user.division,
+            subjectId: { $in: semesterSubjectIds },
+        }
+        if (subjectId) {
+            const isAllowed = semesterSubjectIds.some((id) => String(id) === String(subjectId))
+            if (!isAllowed) return res.json({ assignments: [] })
+            filter.subjectId = subjectId
+        }
 
         const assignments = await Assignment.find(filter)
             .populate('subjectId', 'name code')
@@ -120,8 +155,19 @@ const getStudentMaterials = async (req, res, next) => {
         const user = req.fullUser
 
         const { subjectId, category } = req.query
-        const filter = { class: user.class, division: user.division }
-        if (subjectId) filter.subjectId = subjectId
+        const semesterSubjectIds = await getStudentSemesterSubjectIds(user)
+        const filter = {
+            class: user.class,
+            division: user.division,
+            subjectId: { $in: semesterSubjectIds },
+        }
+        if (subjectId) {
+            const isAllowed = semesterSubjectIds.some((id) => String(id) === String(subjectId))
+            if (!isAllowed) {
+                return res.json({ materials: [] })
+            }
+            filter.subjectId = subjectId
+        }
         if (category) filter.category = category
 
         const materials = await Material.find(filter)
@@ -168,8 +214,13 @@ const getStudentNotices = async (req, res, next) => {
 const getStudentEssays = async (req, res, next) => {
     try {
         const user = req.fullUser
+        const semesterSubjectIds = await getStudentSemesterSubjectIds(user)
 
-        const essays = await Essay.find({ class: user.class, division: user.division })
+        const essays = await Essay.find({
+            class: user.class,
+            division: user.division,
+            subjectId: { $in: semesterSubjectIds },
+        })
             .populate('subjectId', 'name code')
             .sort({ deadline: -1 })
 
@@ -190,7 +241,12 @@ const getCalendar = async (req, res, next) => {
         const startDate = new Date(year || now.getFullYear(), month !== undefined ? month : now.getMonth(), 1)
         const endDate = new Date(year || now.getFullYear(), month !== undefined ? Number(month) + 1 : now.getMonth() + 1, 0)
 
-        const classFilter = { class: user.class, division: user.division }
+        const semesterSubjectIds = await getStudentSemesterSubjectIds(user)
+        const classFilter = {
+            class: user.class,
+            division: user.division,
+            subjectId: { $in: semesterSubjectIds },
+        }
 
         const [assignments, essays] = await Promise.all([
             Assignment.find({ ...classFilter, deadline: { $gte: startDate, $lte: endDate } })
@@ -235,7 +291,12 @@ const searchContent = async (req, res, next) => {
 
         const user = req.fullUser
 
-        const classFilter = { class: user.class, division: user.division }
+        const semesterSubjectIds = await getStudentSemesterSubjectIds(user)
+        const classFilter = {
+            class: user.class,
+            division: user.division,
+            subjectId: { $in: semesterSubjectIds },
+        }
         const escaped = String(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         const searchRegex = new RegExp(escaped, 'i')
 

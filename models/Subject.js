@@ -15,6 +15,11 @@ const SubjectSchema = new mongoose.Schema(
             enum: ['A', 'B', 'C'],
             required: true,
         },
+        semester: {
+            type: String,
+            enum: ['Semester-I', 'Semester-II'],
+            default: 'Semester-I',
+        },
         department: { type: String, required: true, trim: true },
     },
     { timestamps: true }

@@ -36,6 +36,11 @@ const UserSchema = new mongoose.Schema(
             type: String,
             enum: ['A', 'B', 'C'],
         },
+        semester: {
+            type: String,
+            enum: ['Semester-I', 'Semester-II'],
+            default: 'Semester-I',
+        },
         department: { type: String, default: '' },
         profilePic: { type: String, default: '' },
         isActive: { type: Boolean, default: true },

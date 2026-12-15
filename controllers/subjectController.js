@@ -3,11 +3,13 @@ const { logActivity } = require('../utils/activityLog')
 
 const createSubject = async (req, res, next) => {
     try {
-        const { name, code, teacherId, class: subjectClass, division, department } = req.body
+        const { name, code, teacherId, class: subjectClass, division, semester, department } = req.body
 
         if (!name || !code || !teacherId || !subjectClass || !division || !department) {
             return res.status(400).json({ message: 'All subject fields are required' })
         }
+
+        const effectiveSemester = ['Semester-I', 'Semester-II'].includes(semester) ? semester : 'Semester-I'
 
         const subject = await Subject.create({
             name,
@@ -15,6 +17,7 @@ const createSubject = async (req, res, next) => {
             teacherId,
             class: subjectClass,
             division,
+            semester: effectiveSemester,
             department,
         })
 
@@ -105,12 +108,13 @@ const updateSubject = async (req, res, next) => {
             return res.status(404).json({ message: 'Subject not found' })
         }
 
-        const { name, code, teacherId, class: subjectClass, division, department } = req.body
+        const { name, code, teacherId, class: subjectClass, division, semester, department } = req.body
         if (name !== undefined) subject.name = name
         if (code !== undefined) subject.code = code
         if (teacherId !== undefined) subject.teacherId = teacherId
         if (subjectClass !== undefined) subject.class = subjectClass
         if (division !== undefined) subject.division = division
+        if (semester !== undefined && ['Semester-I', 'Semester-II'].includes(semester)) subject.semester = semester
         if (department !== undefined) subject.department = department
 
         await subject.save()

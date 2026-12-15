@@ -27,6 +27,7 @@ const toUserResponse = (user) => ({
     role: user.role,
     class: user.class,
     division: user.division,
+    semester: user.semester || 'Semester-I',
     department: user.department,
     profilePic: user.profilePic,
     isActive: user.isActive,
@@ -36,7 +37,7 @@ const toUserResponse = (user) => ({
 // Step 1: Validate registration info, generate OTP, send email
 const sendRegistrationOtp = async (req, res, next) => {
     try {
-        const { name, email, password, role, class: userClass, division, department } = req.body
+        const { name, email, password, role, class: userClass, division, semester, department } = req.body
 
         if (!name || !email || !password) {
             return res.status(400).json({ message: 'Name, email, and password required' })
@@ -71,6 +72,8 @@ const sendRegistrationOtp = async (req, res, next) => {
         const otp = crypto.randomInt(100000, 999999).toString()
         const expiresAt = Date.now() + 10 * 60 * 1000 // 10 minutes
 
+        const effectiveSemester = ['Semester-I', 'Semester-II'].includes(semester) ? semester : 'Semester-I'
+
         pendingRegistrations.set(normalizedEmail, {
             otp,
             hashedPassword,
@@ -79,6 +82,7 @@ const sendRegistrationOtp = async (req, res, next) => {
             role: 'student',
             class: userClass || '',
             division: division || '',
+            semester: effectiveSemester,
             department: department || '',
             attempts: 0,
             expiresAt,
@@ -155,6 +159,7 @@ const verifyRegistrationOtp = async (req, res, next) => {
             role: 'student',
             class: pending.class,
             division: pending.division,
+            semester: pending.semester || 'Semester-I',
             department: pending.department,
         })
 
@@ -230,7 +235,7 @@ const me = async (req, res, next) => {
 
 const updateProfile = async (req, res, next) => {
     try {
-        const { class: userClass, division, profilePic } = req.body
+        const { class: userClass, division, semester, profilePic } = req.body
 
         const user = await User.findById(req.user.id)
         if (!user) {
@@ -240,6 +245,9 @@ const updateProfile = async (req, res, next) => {
         // Department is admin-managed only — not editable via profile
         if (userClass !== undefined) user.class = userClass
         if (division !== undefined) user.division = division
+        if (semester !== undefined && user.role === 'student' && ['Semester-I', 'Semester-II'].includes(semester)) {
+            user.semester = semester
+        }
         if (profilePic !== undefined) user.profilePic = profilePic
 
         await user.save()

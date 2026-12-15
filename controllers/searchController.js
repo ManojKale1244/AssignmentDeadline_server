@@ -23,7 +23,26 @@ const searchAll = async (req, res, next) => {
             const dbUser = req.fullUser || await User.findById(req.user.id).lean()
             if (!dbUser) return res.status(404).json({ message: 'User not found' })
 
-            const classFilter = { class: dbUser.class, division: dbUser.division }
+            const studentSemester = dbUser.semester || 'Semester-I'
+            const semesterFilter =
+                studentSemester === 'Semester-I'
+                    ? { $or: [{ semester: 'Semester-I' }, { semester: { $exists: false } }, { semester: null }, { semester: '' }] }
+                    : { semester: studentSemester }
+
+            const semesterSubjects = await Subject.find({
+                class: dbUser.class,
+                division: dbUser.division,
+                ...semesterFilter,
+            })
+                .select('_id')
+                .lean()
+            const semesterSubjectIds = semesterSubjects.map((s) => s._id)
+
+            const classFilter = {
+                class: dbUser.class,
+                division: dbUser.division,
+                subjectId: { $in: semesterSubjectIds },
+            }
 
             const [assignments, materials, essays, noticesAll] = await Promise.all([
                 Assignment.find({

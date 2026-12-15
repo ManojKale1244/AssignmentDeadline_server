@@ -163,11 +163,13 @@ const createStudent = async (req, res, next) => {
 
 const createSubject = async (req, res, next) => {
     try {
-        const { name, code, teacherId, class: userClass, division, department } = req.body
+        const { name, code, teacherId, class: userClass, division, semester, department } = req.body
 
         if (!name || !code || !teacherId || !userClass || !division || !department) {
             return res.status(400).json({ message: 'All fields required' })
         }
+
+        const effectiveSemester = ['Semester-I', 'Semester-II'].includes(semester) ? semester : 'Semester-I'
 
         const teacher = await User.findOne({ _id: teacherId, role: 'teacher' })
         if (!teacher) {
@@ -194,6 +196,7 @@ const createSubject = async (req, res, next) => {
                     teacherId,
                     class: cls,
                     division: div,
+                    semester: effectiveSemester,
                     department,
                 })
                 await logActivity(req.user.id, 'create_subject', 'Subject', subject._id)
