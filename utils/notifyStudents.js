@@ -85,7 +85,7 @@ const notifyStudents = async ({
             }
             console.log(`🔔 Push dispatch: ${pushPromises.length} subscription(s) across ${students.length} student(s)`)
             if (pushPromises.length > 0) {
-                await Promise.all(pushPromises)
+                Promise.all(pushPromises).catch(() => null)
             }
         }
     } catch (error) {

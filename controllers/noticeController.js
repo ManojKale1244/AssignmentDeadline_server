@@ -1,5 +1,6 @@
 const Notice = require('../models/Notice')
 const { logActivity } = require('../utils/activityLog')
+const { notifyStudents } = require('../utils/notifyStudents')
 
 const createNotice = async (req, res, next) => {
     try {
@@ -19,6 +20,20 @@ const createNotice = async (req, res, next) => {
         })
 
         await logActivity(req.user.id, 'create', 'Notice', notice._id)
+
+        // Notify students (in-app bell icon + web browser push)
+        const noticeClasses = Array.isArray(targetClass) ? targetClass : (targetClass ? [targetClass] : [])
+        const noticeDivisions = Array.isArray(targetDivision) ? targetDivision : (targetDivision ? [targetDivision] : [])
+        await notifyStudents({
+            title: 'New Announcement',
+            message: `${title}${description ? ': ' + description.slice(0, 100) : ''}`,
+            type: 'notice',
+            relatedId: notice._id,
+            relatedModel: 'Notice',
+            classes: noticeClasses,
+            divisions: noticeDivisions,
+        })
+
         res.status(201).json({ notice })
     } catch (error) {
         next(error)
