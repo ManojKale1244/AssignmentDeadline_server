@@ -89,6 +89,13 @@ const getAssignment = async (req, res, next) => {
             return res.status(404).json({ message: 'Assignment not found' })
         }
 
+        if (req.user.role === 'student') {
+            const student = await User.findById(req.user.id).select('class division').lean()
+            if (!student || assignment.class !== student.class || assignment.division !== student.division) {
+                return res.status(403).json({ message: 'Access denied' })
+            }
+        }
+
         res.json({ assignment })
     } catch (error) {
         next(error)
@@ -103,6 +110,10 @@ const updateAssignment = async (req, res, next) => {
         const assignment = await Assignment.findById(req.params.id)
         if (!assignment) {
             return res.status(404).json({ message: 'Assignment not found' })
+        }
+
+        if (req.user.role !== 'admin' && String(assignment.createdBy) !== req.user.id) {
+            return res.status(403).json({ message: 'Access denied: you do not own this assignment' })
         }
 
         if (title !== undefined) assignment.title = title
@@ -139,6 +150,10 @@ const deleteAssignment = async (req, res, next) => {
         const assignment = await Assignment.findById(req.params.id)
         if (!assignment) {
             return res.status(404).json({ message: 'Assignment not found' })
+        }
+
+        if (req.user.role !== 'admin' && String(assignment.createdBy) !== req.user.id) {
+            return res.status(403).json({ message: 'Access denied: you do not own this assignment' })
         }
 
         if (assignment.attachment?.publicId) {

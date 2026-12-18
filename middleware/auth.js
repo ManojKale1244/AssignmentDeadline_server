@@ -1,6 +1,21 @@
 const jwt = require('jsonwebtoken')
 const User = require('../models/User')
 
+const getCookieToken = (req) => {
+    const cookieHeader = req.headers.cookie
+    if (!cookieHeader) return null
+    const pairs = cookieHeader.split(';')
+    for (const pair of pairs) {
+        const idx = pair.indexOf('=')
+        if (idx === -1) continue
+        const key = pair.slice(0, idx).trim()
+        if (key === 'edutrack_token') {
+            return decodeURIComponent(pair.slice(idx + 1).trim())
+        }
+    }
+    return null
+}
+
 const auth = async (req, res, next) => {
     const header = req.headers.authorization || ''
     let token = header.startsWith('Bearer ') ? header.slice(7) : null
@@ -10,8 +25,27 @@ const auth = async (req, res, next) => {
         token = req.query.token
     }
 
+    // Fallback: accept token from 7-day HttpOnly cookie
+    let fromCookie = false
+    if (!token) {
+        token = getCookieToken(req)
+        fromCookie = Boolean(token)
+    }
+
     if (!token) {
         return res.status(401).json({ message: 'Missing auth token' })
+    }
+
+    // CSRF guard for cookie-authenticated state-changing requests
+    if (fromCookie && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+        const allowedOrigins = (process.env.CLIENT_URL || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        const origin = req.headers.origin
+        if (allowedOrigins.length > 0 && origin && !allowedOrigins.includes(origin)) {
+            return res.status(403).json({ message: 'Cross-site request blocked' })
+        }
     }
 
     try {

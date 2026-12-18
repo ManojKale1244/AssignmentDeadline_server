@@ -80,6 +80,13 @@ const getMaterial = async (req, res, next) => {
             return res.status(404).json({ message: 'Material not found' })
         }
 
+        if (req.user.role === 'student') {
+            const user = await User.findById(req.user.id).select('class division').lean()
+            if (!user || material.class !== user.class || material.division !== user.division) {
+                return res.status(403).json({ message: 'Access denied: material not in your class/division' })
+            }
+        }
+
         res.json({ material })
     } catch (error) {
         next(error)
@@ -91,6 +98,10 @@ const deleteMaterial = async (req, res, next) => {
         const material = await Material.findById(req.params.id)
         if (!material) {
             return res.status(404).json({ message: 'Material not found' })
+        }
+
+        if (req.user.role !== 'admin' && String(material.uploadedBy) !== req.user.id) {
+            return res.status(403).json({ message: 'Access denied: you do not own this material' })
         }
 
         if (material.publicId) {

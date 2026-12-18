@@ -5,6 +5,7 @@ const {
     sendRegistrationOtp,
     verifyRegistrationOtp,
     login,
+    logout,
     me,
     updateProfile,
     uploadProfilePhoto,
@@ -47,6 +48,7 @@ router.post('/register/verify-otp', verifyRegistrationOtp)
 
 // Standard auth routes
 router.post('/login', loginLimiter, login)
+router.post('/logout', logout)
 router.get('/me', auth, me)
 router.put('/profile', auth, updateProfile)
 router.post('/profile/avatar', auth, avatarUpload.single('photo'), uploadProfilePhoto)

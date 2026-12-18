@@ -20,6 +20,32 @@ setInterval(() => {
     }
 }, 5 * 60 * 1000)
 
+const AUTH_COOKIE_NAME = 'edutrack_token'
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
+
+const getCookieOptions = (req) => {
+    const isHttps =
+        process.env.NODE_ENV === 'production' ||
+        req?.secure ||
+        req?.headers?.['x-forwarded-proto'] === 'https'
+    return {
+        httpOnly: true,
+        sameSite: isHttps ? 'none' : 'lax',
+        secure: Boolean(isHttps),
+        maxAge: SEVEN_DAYS_MS,
+        path: '/',
+    }
+}
+
+const setAuthCookie = (req, res, token) => {
+    res.cookie(AUTH_COOKIE_NAME, token, getCookieOptions(req))
+}
+
+const clearAuthCookie = (req, res) => {
+    const { maxAge, ...clearOpts } = getCookieOptions(req)
+    res.clearCookie(AUTH_COOKIE_NAME, clearOpts)
+}
+
 const toUserResponse = (user) => ({
     id: user._id,
     name: user.name,
@@ -169,6 +195,7 @@ const verifyRegistrationOtp = async (req, res, next) => {
         await logActivity(user._id, 'register', 'User', user._id)
 
         const token = generateToken(user)
+        setAuthCookie(req, res, token)
 
         // Send welcome email asynchronously
         const portalUrl = process.env.CLIENT_URL?.split(',')[0] || 'http://localhost:5173'
@@ -213,6 +240,7 @@ const login = async (req, res, next) => {
         }
 
         const token = generateToken(user)
+        setAuthCookie(req, res, token)
 
         res.json({ token, user: toUserResponse(user) })
     } catch (error) {
@@ -235,16 +263,14 @@ const me = async (req, res, next) => {
 
 const updateProfile = async (req, res, next) => {
     try {
-        const { class: userClass, division, semester, profilePic } = req.body
+        const { semester, profilePic } = req.body
 
         const user = await User.findById(req.user.id)
         if (!user) {
             return res.status(404).json({ message: 'User not found' })
         }
 
-        // Department is admin-managed only — not editable via profile
-        if (userClass !== undefined) user.class = userClass
-        if (division !== undefined) user.division = division
+        // Class, division, and department are admin-managed only — not editable via profile
         if (semester !== undefined && user.role === 'student' && ['Semester-I', 'Semester-II'].includes(semester)) {
             user.semester = semester
         }
@@ -290,10 +316,16 @@ const uploadProfilePhoto = async (req, res, next) => {
     }
 }
 
+const logout = (req, res) => {
+    clearAuthCookie(req, res)
+    res.json({ message: 'Logged out successfully' })
+}
+
 module.exports = {
     sendRegistrationOtp,
     verifyRegistrationOtp,
     login,
+    logout,
     me,
     updateProfile,
     uploadProfilePhoto,
